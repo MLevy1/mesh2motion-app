@@ -1,4 +1,4 @@
-# Animation Studio v0.01
+# Animation Studio v0.01.1
 
 A separate, static, browser-based humanoid animation workbench using the Mesh2Motion
 retargeting engine, bone mapper, GLB cleanup services and animation assets. The original
@@ -14,7 +14,7 @@ Mesh2Motion app is unchanged.
 All model processing happens locally in the browser. This version does not autorig
 unskinned inputs, import external FBX animation clips, or edit timing beyond preview.
 Retargeting is best supported for Mesh2Motion and Mixamo-like humanoid skeletons;
-other humanoid rigs may need mapping corrections. GLB export reserializes the scene,
+other humanoid rigs may need mapping corrections. The Studio automatically detects substantially bent/lowered bind-pose arms and prepares a corrected virtual reference on a detached skeleton; it does not alter the uploaded skeleton, geometry, or weights. This is a heuristic for arm chains rather than full-body IK or collision correction. GLB export reserializes the scene,
 so unsupported custom glTF extensions may not be preserved.
 
 ## Build and host

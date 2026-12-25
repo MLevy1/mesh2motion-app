@@ -1,4 +1,5 @@
 import './style.css'
+import { createReference, retargetWithReference } from './pose-retarget.js'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
@@ -38,7 +39,7 @@ new ResizeObserver(() => {
   if (w && h) { renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix() }
 }).observe(viewport)
 
-let manifest, source, sourceBones = [], model, targetBones = [], meshes = [], mappingType, mapping = new Map()
+let reference, manifest, source, sourceBones = [], model, targetBones = [], meshes = [], mappingType, mapping = new Map()
 let mixer, currentAction, currentClip, activeId, helper, snapshots = [], existing = []
 let library = [], selected = new Map(), cache = new Map(), rawCache = new Map(), busy = false, modelName = '', last = performance.now()
 function status(message, error = false) { $('status').textContent = message; $('status').dataset.error = String(error) }
@@ -84,7 +85,10 @@ function resetPose() {
   $('play').disabled = $('seek').disabled = true; $('seek').value = '0'; $('time').textContent = '0.00 / 0.00s'; $('preview-label').textContent = 'Rest pose'; playLabel()
 }
 function updateMapping() {
+  resetPose()
   service.set_bone_mappings(mapping)
+  const boneRest = targetBones.map(b=>{const a=snapshots.find(s=>s.o===b);return {position:a.p,quaternion:a.q,scale:a.s}})
+  reference = mapping.size ? createReference(source,meshes[0].skeleton,boneRest,mapping) : null
   $('mapping-count').textContent = mapping.size+'/'+targetBones.length
   const required = ['pelvis','head','upperarm_l','upperarm_r','thigh_l','thigh_r','calf_l','calf_r']
   const missing = required.filter(n=>![...mapping.values()].includes(n))
@@ -93,7 +97,8 @@ function updateMapping() {
   const stats = document.createElement('div'); stats.textContent = meshes.length+' skinned mesh(es) · '+targetBones.length+' bones · '+mappingType+' mapping'
   const warning = document.createElement('div'); warning.textContent = missing.length ? 'Review unmapped major joints: '+missing.join(', ') : 'Major humanoid joints mapped.'
   $('model-info').append(head,stats,warning)
-  cache.clear(); resetPose(); renderLibrary()
+  if(reference){const note=document.createElement('div');note.textContent='Arm rest-pose correction active.';$('model-info').append(note)}
+  cache.clear(); renderLibrary()
 }
 function renderMapping() {
   $('mapping').replaceChildren()
@@ -196,7 +201,7 @@ async function getClip(entry) {
     if(!raw){const gltf=await loader.loadAsync(asset(entry.file));raw=gltf.animations.find(a=>a.name===entry.name)||gltf.animations[0];if(!raw)throw Error('Animation file has no clips: '+entry.name);rawCache.set(entry.id,raw)}
     const sourceClip=raw.clone()
     AnimationUtility.clean_track_data([sourceClip],'pelvis')
-    clip=service.retarget_animation_clip(sourceClip)
+    clip=reference ? retargetWithReference(reference,sourceClip,mapping) : service.retarget_animation_clip(sourceClip)
   }
   ExportAnimationCleanupService.clean_clips_for_export([clip],[model])
   if(!clip.tracks.length||!(clip.duration>0))throw Error('No usable animation tracks for '+entry.name+' on this character.')
@@ -214,6 +219,7 @@ function playClip(clip,entry) {
 async function previewClip(entry) {
   if(!model){status('Load a rigged character first.',true);return}if(busy)return
   setBusy(true);status('Preparing '+entry.name+'…')
+  await new Promise(r=>setTimeout(r,0))
   try{const clip=await getClip(entry);playClip(clip,entry);status(entry.name+' · '+clip.tracks.length+' animated tracks.')}
   catch(e){console.error(e);status(e.message||String(e),true)}finally{setBusy(false)}
 }
