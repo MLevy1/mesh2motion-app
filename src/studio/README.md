@@ -1,4 +1,4 @@
-# Animation Studio v0.01.2
+# Animation Studio v0.01.3
 
 A separate, static, browser-based humanoid animation workbench using the Mesh2Motion
 retargeting engine, bone mapper, GLB cleanup services and animation assets. The original
@@ -7,7 +7,7 @@ Mesh2Motion app is unchanged.
 ## Use
 1. Load a rigged humanoid GLB (or the included Mesh2Motion or Mixamo test character).
 2. Review bone mapping if needed. The first version assumes one armature with unique bone names.
-3. Choose a library clip to preview. Add several clips using + (the first added clip also starts preview).
+3. Choose a library clip to preview. Add several clips using + (each added clip also starts preview). Switch between packaged clips with the preview selector or their play buttons.
 4. Rename clips in the export package, then export a single GLB. Clips already embedded in
    uploaded GLBs are included by default and can be removed.
 

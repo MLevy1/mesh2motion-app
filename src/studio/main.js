@@ -42,6 +42,7 @@ new ResizeObserver(() => {
 
 let makeHumanRig=false, reference, manifest, source, sourceBones = [], model, targetBones = [], meshes = [], mappingType, mapping = new Map()
 let mixer, currentAction, currentClip, activeId, helper, snapshots = [], existing = []
+let previewLoading=false, queuedPreview=null
 let library = [], selected = new Map(), cache = new Map(), rawCache = new Map(), busy = false, modelName = '', last = performance.now()
 function status(message, error = false) { $('status').textContent = message; $('status').dataset.error = String(error) }
 function setBusy(value) {
@@ -83,7 +84,7 @@ function resetPose() {
   for(const a of snapshots) {a.o.position.copy(a.p); a.o.quaternion.copy(a.q); a.o.scale.copy(a.s); if(a.morph) a.o.morphTargetInfluences.splice(0,a.morph.length,...a.morph)}
   model?.updateMatrixWorld(true)
   currentAction = currentClip = undefined; activeId = undefined
-  $('play').disabled = $('seek').disabled = true; $('seek').value = '0'; $('time').textContent = '0.00 / 0.00s'; $('preview-label').textContent = 'Rest pose'; playLabel()
+  $('play').disabled = $('seek').disabled = true; $('seek').value = '0'; $('time').textContent = '0.00 / 0.00s'; $('preview-label').textContent = 'Rest pose'; playLabel(); syncPreviewSelection()
 }
 function updateMapping() {
   resetPose()
@@ -153,7 +154,7 @@ async function loadCharacter(load, name) {
     for(const entry of existing) selected.set(entry.id,{entry,name:uniqueName(entry.name)})
     autoMap();frame();$('empty-view').hidden=true
     renderPackage();renderLibrary()
-    status('Character ready. Tap a clip name to play it, or + to add it to the GLB. The first added clip previews automatically.')
+    status('Character ready. Tap a clip name to play it, or + to add it to the GLB. Adding any clip also starts its preview.')
   }catch(e){console.error(e);status(e.message||String(e),true)}
   finally{setBusy(false)}
 }
@@ -162,17 +163,31 @@ function uniqueName(name, id) {
   const names=new Set([...selected].filter(([k])=>k!==id).map(([,v])=>v.name))
   let result=safe,i=2;while(names.has(result))result=safe+'_'+i++;return result
 }
+function syncPreviewSelection() {
+  const picker=$('package-preview')
+  picker.value=selected.has(activeId)?activeId:''
+  for(const button of $('package').querySelectorAll('.package-play')){
+    const active=button.dataset.clipId===activeId
+    button.setAttribute('aria-pressed',String(active))
+  }
+}
 function renderPackage() {
   $('package-count').textContent=String(selected.size);$('export-count').textContent=String(selected.size)
   $('package-empty').hidden=!!selected.size;$('package').replaceChildren()
+  const picker=$('package-preview')
+  picker.replaceChildren(new Option('Choose a packaged animation',''))
+  $('package-preview-row').hidden=!selected.size
+  for(const [id,p] of selected)picker.add(new Option(p.name,id))
   for(const [id,p] of selected){
     const row=document.createElement('div');row.className='package-item'
     const input=document.createElement('input');input.value=p.name;input.setAttribute('aria-label','Export name for '+p.entry.name)
-    input.onchange=()=>{p.name=uniqueName(input.value,id);input.value=p.name}
+    input.onchange=()=>{p.name=uniqueName(input.value,id);input.value=p.name;const option=[...picker.options].find(o=>o.value===id);if(option)option.textContent=p.name}
+    const play=document.createElement('button');play.className='package-play';play.textContent='▶︎';play.dataset.clipId=id;play.setAttribute('aria-label','Preview packaged '+p.entry.name);play.onclick=()=>previewClip(p.entry)
     const remove=document.createElement('button');remove.textContent='×';remove.setAttribute('aria-label','Remove '+p.entry.name);remove.onclick=()=>{if(busy)return;selected.delete(id);renderPackage();renderLibrary()}
-    row.append(input,remove);$('package').append(row)
+    row.append(play,input,remove);$('package').append(row)
   }
   $('export').disabled=busy||!model||!selected.size
+  syncPreviewSelection()
 }
 function toggle(entry) {
   if(!model){status('Load a rigged character first.',true);return}
@@ -181,7 +196,7 @@ function toggle(entry) {
   if(!adding)selected.delete(entry.id)
   else selected.set(entry.id,{entry,name:uniqueName(entry.name)})
   renderPackage();renderLibrary()
-  if(adding&&!currentClip) previewClip(entry)
+  if(adding) previewClip(entry)
 }
 function renderLibrary() {
   const q=$('search').value.trim().toLowerCase(), category=$('category').value
@@ -221,14 +236,21 @@ function playClip(clip,entry) {
   currentAction.setLoop(entry.loop?THREE.LoopRepeat:THREE.LoopOnce,entry.loop?Infinity:1)
   currentAction.clampWhenFinished=true;currentAction.play();activeId=entry.id
   $('preview-label').textContent=entry.name;$('play').disabled=$('seek').disabled=false;$('seek').max=clip.duration;$('seek').value=0
-  mixer.update(0);playLabel();renderLibrary()
+  mixer.update(0);playLabel();renderLibrary();syncPreviewSelection()
 }
 async function previewClip(entry) {
-  if(!model){status('Load a rigged character first.',true);return}if(busy)return
-  setBusy(true);status('Preparing '+entry.name+'…')
+  if(!model){status('Load a rigged character first.',true);return}
+  if(previewLoading){queuedPreview=entry;return}
+  if(busy)return
+  previewLoading=true;setBusy(true);status('Preparing '+entry.name+'…')
   await new Promise(r=>setTimeout(r,0))
-  try{const clip=await getClip(entry);playClip(clip,entry);status(entry.name+' · '+clip.tracks.length+' animated tracks.')}
-  catch(e){console.error(e);status(e.message||String(e),true)}finally{setBusy(false)}
+  try{const clip=await getClip(entry);if(!queuedPreview){playClip(clip,entry);status(entry.name+' · '+clip.tracks.length+' animated tracks.')}}
+  catch(e){console.error(e);status(e.message||String(e),true);syncPreviewSelection()}
+  finally{
+    previewLoading=false;setBusy(false)
+    const next=queuedPreview;queuedPreview=null
+    if(next)previewClip(next)
+  }
 }
 function setLoop(){
   if(!currentAction)return
@@ -237,6 +259,7 @@ function setLoop(){
 $('play').onclick=()=>{if(!currentAction)return;if(currentAction.isRunning()){currentAction.paused=true}else{if(currentAction.time>=currentClip.duration-.001){currentAction.reset();setLoop()}currentAction.paused=false;currentAction.play()}playLabel()}
 $('seek').oninput=()=>{if(!currentAction)return;currentAction.enabled=true;currentAction.paused=true;currentAction.time=Number($('seek').value);mixer.update(0);playLabel()}
 $('loop').onchange=setLoop
+$('package-preview').onchange=()=>{const p=selected.get($('package-preview').value);if(p)previewClip(p.entry);else syncPreviewSelection()}
 $('bones').onclick=()=>{const value=$('bones').getAttribute('aria-pressed')!=='true';$('bones').setAttribute('aria-pressed',String(value));if(helper)helper.visible=value}
 $('frame').onclick=frame;$('rest').onclick=()=>{if(model&&!busy){resetPose();renderLibrary();status('Rest pose.')}}
 $('search').oninput=renderLibrary;$('category').onchange=renderLibrary

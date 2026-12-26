@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#10171e"><title>Animation Studio · v0.01.2</title>  <script type="module" crossorigin src="./bundle/index-BIgKd2_y.js"></script>
-  <link rel="stylesheet" crossorigin href="./bundle/index-DFd1dOlo.css">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#10171e"><title>Animation Studio · v0.01.3</title>  <script type="module" crossorigin src="./bundle/index-CMbh8ce8.js"></script>
+  <link rel="stylesheet" crossorigin href="./bundle/index-0YUJw_ZF.css">
 </head>
 <body>
-<header><div class="brand"><span class="mark">AS</span><div><h1>Animation Studio</h1><span class="version">v0.01.2 · Humanoid</span></div></div><button id="export" class="primary" disabled>Export GLB <span id="export-count">0</span></button></header>
+<header><div class="brand"><span class="mark">AS</span><div><h1>Animation Studio</h1><span class="version">v0.01.3 · Humanoid</span></div></div><button id="export" class="primary" disabled>Export GLB <span id="export-count">0</span></button></header>
 <main>
 <aside class="panel character">
   <h2>Character</h2>
@@ -23,6 +23,7 @@
     <div id="empty-view"><div class="empty-icon">◇</div><strong>Load a rigged character</strong><span>Then choose an animation to preview.</span></div>
   </div>
   <div class="transport"><button id="play" disabled>Play</button><input id="seek" type="range" min="0" max="1" step=".001" value="0" disabled aria-label="Animation time"><span id="time">0.00 / 0.00s</span><label class="loop"><input id="loop" type="checkbox" checked>Loop</label></div>
+  <label class="package-preview-row" id="package-preview-row" hidden><span>Preview</span><select id="package-preview" aria-label="Preview packaged animation"><option value="">Choose a packaged animation</option></select></label>
   <div class="status" id="status" role="status" aria-live="polite">Loading animation catalog…</div>
 </section>
 <aside class="panel library">
