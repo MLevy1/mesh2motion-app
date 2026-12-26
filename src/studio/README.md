@@ -1,4 +1,4 @@
-# Animation Studio v0.01.1
+# Animation Studio v0.01.2
 
 A separate, static, browser-based humanoid animation workbench using the Mesh2Motion
 retargeting engine, bone mapper, GLB cleanup services and animation assets. The original
@@ -7,14 +7,16 @@ Mesh2Motion app is unchanged.
 ## Use
 1. Load a rigged humanoid GLB (or the included Mesh2Motion or Mixamo test character).
 2. Review bone mapping if needed. The first version assumes one armature with unique bone names.
-3. Choose a library clip to preview. Add several clips using +.
+3. Choose a library clip to preview. Add several clips using + (the first added clip also starts preview).
 4. Rename clips in the export package, then export a single GLB. Clips already embedded in
    uploaded GLBs are included by default and can be removed.
 
 All model processing happens locally in the browser. This version does not autorig
 unskinned inputs, import external FBX animation clips, or edit timing beyond preview.
-Retargeting is best supported for Mesh2Motion and Mixamo-like humanoid skeletons;
-other humanoid rigs may need mapping corrections. The Studio automatically detects substantially bent/lowered bind-pose arms and prepares a corrected virtual reference on a detached skeleton; it does not alter the uploaded skeleton, geometry, or weights. This is a heuristic for arm chains rather than full-body IK or collision correction. GLB export reserializes the scene,
+Retargeting supports Mesh2Motion, Mixamo-like humanoid skeletons, and the MakeHuman-js
+paired head/tail joint export. The latter uses explicit anatomical pivot mapping and
+world-space rotation transfer, leaving helper joints, geometry and skin weights intact.
+Other humanoid rigs may need mapping corrections. The Studio automatically detects substantially bent/lowered bind-pose arms and prepares a corrected virtual reference on a detached skeleton; it does not alter the uploaded skeleton, geometry, or weights. This is a heuristic for arm chains rather than full-body IK or collision correction. GLB export reserializes the scene,
 so unsupported custom glTF extensions may not be preserved.
 
 ## Build and host

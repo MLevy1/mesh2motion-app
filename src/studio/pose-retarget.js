@@ -27,7 +27,7 @@ function direction(a,b) {
 
 /** Construct an independent corrected reference for arm chains that deviate
  * substantially from the animation library's neutral pose. */
-export function createReference(sourceGroup, liveSkeleton, restTransforms, mapping) {
+export function createReference(sourceGroup, liveSkeleton, restTransforms, mapping, force=false) {
   const src = RetargetUtils.create_skeleton_from_group_object(sourceGroup)
   const target = RetargetUtils.clone_skeleton(liveSkeleton, restTransforms)
   if (!src || target.bones.length !== liveSkeleton.bones.length) return null
@@ -43,7 +43,7 @@ export function createReference(sourceGroup, liveSkeleton, restTransforms, mappi
       }
     }
   }
-  if (!needsCorrection) return null
+  if (!needsCorrection) return force ? {src,target,corrected:0} : null
 
   // Compute all corrections in the ORIGINAL bind pose, before moving any bones.
   // Corrections are world-space swings matching anatomical segment directions,
@@ -59,7 +59,9 @@ export function createReference(sourceGroup, liveSkeleton, restTransforms, mappi
     }
     // A leafless last finger phalanx has no segment to measure; inherit its
     // parent's change of reference so it keeps the original curl relationship.
-    if (!correction && c.parent?.isBone) correction = swings.get(c.parent)
+    if (!correction) {
+      for(let parent=c.parent;parent?.isBone&&!correction;parent=parent.parent) correction=swings.get(parent)
+    }
     if (correction) {
       swings.set(c,correction)
       desired.set(c,correction.clone().multiply(worldQuat(c)).normalize())
