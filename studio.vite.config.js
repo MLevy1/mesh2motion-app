@@ -7,6 +7,7 @@ export default defineConfig({
   base: './',
   publicDir: false,
   plugins: [{ name: 'studio-license-notices', closeBundle() {
+    copyFileSync(resolve('src/studio/workspace.js'),resolve('studio/workspace.js'))
     copyFileSync(resolve('LICENSE-MIT.MD'),resolve('studio/LICENSE-Mesh2Motion.MD'))
     copyFileSync(resolve('LICENSE-CC0.MD'),resolve('studio/LICENSE-assets.MD'))
     copyFileSync(resolve('node_modules/three/LICENSE'),resolve('studio/LICENSE-three.txt'))
