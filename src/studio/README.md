@@ -1,4 +1,4 @@
-# Animation Studio v0.01.3
+# Animation Studio v0.01.4
 
 A separate, static, browser-based humanoid animation workbench using the Mesh2Motion
 retargeting engine, bone mapper, GLB cleanup services and animation assets. The original
@@ -18,6 +18,16 @@ paired head/tail joint export. The latter uses explicit anatomical pivot mapping
 world-space rotation transfer, leaving helper joints, geometry and skin weights intact.
 Other humanoid rigs may need mapping corrections. The Studio automatically detects substantially bent/lowered bind-pose arms and prepares a corrected virtual reference on a detached skeleton; it does not alter the uploaded skeleton, geometry, or weights. This is a heuristic for arm chains rather than full-body IK or collision correction. GLB export reserializes the scene,
 so unsupported custom glTF extensions may not be preserved.
+
+## Deformation and materials
+Open the Deformation & materials section. Fix material visibility applies suggested
+opaque or garment cutout modes, Restore original reverses them, and per-material
+controls let you compare opaque, masked and blended rendering. Changes are included
+in the exported GLB. Check current pose pauses playback and reports separation
+of coincident seam vertices, edges stretched above 1.5x or compressed below 0.5x,
+and nearby garment vertices behind visible body triangles. Overlap candidates
+are heuristic; missing or deeply intersecting body faces cannot be detected,
+and these flags are not automatic collision correction.
 
 ## Build and host
 From the repository root:

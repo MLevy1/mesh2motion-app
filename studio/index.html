@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#10171e"><title>Animation Studio · v0.01.3</title>  <script type="module" crossorigin src="./bundle/index-CMbh8ce8.js"></script>
-  <link rel="stylesheet" crossorigin href="./bundle/index-0YUJw_ZF.css">
-<script src="./workspace.js?v=1" data-studio="animation" defer></script></head>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#10171e"><title>Animation Studio · v0.01.4</title><script src="./workspace.js?v=1" data-studio="animation" defer></script>  <script type="module" crossorigin src="./bundle/index-kfSXjM0q.js"></script>
+  <link rel="stylesheet" crossorigin href="./bundle/index-BGig7QmO.css">
+</head>
 <body>
-<header><div class="brand"><span class="mark">AS</span><div><h1>Animation Studio</h1><span class="version">v0.01.3 · Humanoid</span></div></div><button id="export" class="primary" disabled>Export GLB <span id="export-count">0</span></button></header>
+<header><div class="brand"><span class="mark">AS</span><div><h1>Animation Studio</h1><span class="version">v0.01.4 · Humanoid</span></div></div><button id="export" class="primary" disabled>Export GLB <span id="export-count">0</span></button></header>
 <main>
 <aside class="panel character">
   <h2>Character</h2>
@@ -12,6 +12,7 @@
   <div class="demo-buttons"><button id="demo">Sample character</button><button id="mixamo-demo">Mixamo test rig</button></div>
   <div id="model-info" class="model-info">No character loaded</div>
   <details id="mapping-panel"><summary>Bone mapping <span id="mapping-count"></span></summary><p class="muted">Review the automatic mapping. Unmapped bones keep their rest pose.</p><div id="mapping"></div><button id="reset-map">Reset mapping</button></details>
+  <details id="validation-panel"><summary>Deformation &amp; materials</summary><p class="muted">Review transparency and inspect the current animated pose. Material changes carry into export.</p><button id="auto-materials" disabled>Fix material visibility</button><button id="restore-materials" disabled>Restore original</button><div id="material-review"></div><button id="check-pose" disabled>Check current pose</button><div id="pose-review" role="status"></div></details>
   <h2>Export package <span id="package-count" class="count">0</span></h2>
   <p class="muted" id="package-empty">Add animations from the library.</p>
   <div id="package"></div>

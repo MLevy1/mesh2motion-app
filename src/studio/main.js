@@ -1,3 +1,4 @@
+import {collectMaterials,setMaterialMode,materialMode,captureValidation,validatePose} from './validation.js'
 import './style.css'
 import { mapMakeHuman, retargetMakeHuman } from './makehuman-retarget.js'
 import { createReference, retargetWithReference } from './pose-retarget.js'
@@ -43,6 +44,7 @@ new ResizeObserver(() => {
 let makeHumanRig=false, reference, manifest, source, sourceBones = [], model, targetBones = [], meshes = [], mappingType, mapping = new Map()
 let mixer, currentAction, currentClip, activeId, helper, snapshots = [], existing = []
 let previewLoading=false, queuedPreview=null
+let materialRecords=[],validationRecords=[]
 let library = [], selected = new Map(), cache = new Map(), rawCache = new Map(), busy = false, modelName = '', last = performance.now()
 function status(message, error = false) { $('status').textContent = message; $('status').dataset.error = String(error) }
 function setBusy(value) {
@@ -146,6 +148,7 @@ async function loadCharacter(load, name) {
     model.updateMatrixWorld(true)
     RetargetUtils.reset_skinned_mesh_to_rest_pose(model)
     captureRest()
+    materialRecords=collectMaterials(meshes);validationRecords=captureValidation(meshes);renderValidation();$('pose-review').textContent=''
     scene.add(model)
     helper=new THREE.SkeletonHelper(model);helper.visible=$('bones').getAttribute('aria-pressed')==='true';scene.add(helper)
     service.set_target_armature(model);service.set_root_correction_x_degrees(0)
@@ -157,6 +160,30 @@ async function loadCharacter(load, name) {
     status('Character ready. Tap a clip name to play it, or + to add it to the GLB. Adding any clip also starts its preview.')
   }catch(e){console.error(e);status(e.message||String(e),true)}
   finally{setBusy(false)}
+}
+function renderValidation(){
+ const root=$('material-review');root.replaceChildren()
+ for(const r of materialRecords){
+  const row=document.createElement('label');row.className='map-row';const title=document.createElement('span');title.textContent=r.names.join(', ')+' · '+(r.mat.name||'Material')
+  const sel=document.createElement('select');sel.setAttribute('aria-label','Visibility for '+r.names.join(', '))
+  for(const mode of ['OPAQUE','MASK','BLEND'])sel.add(new Option(mode==='MASK'?'Cutout':mode==='BLEND'?'Blend':'Opaque',mode))
+  sel.value=materialMode(r.mat);sel.onchange=()=>setMaterialMode(r,sel.value)
+  row.append(title,sel)
+  if(r.recommended!==materialMode(r.mat)){const note=document.createElement('small');note.textContent='Suggested: '+r.recommended;row.append(note)}
+  root.append(row)
+ }
+ for(const id of ['auto-materials','restore-materials','check-pose'])$(id).disabled=!model
+}
+$('auto-materials').onclick=()=>{if(busy||!model)return;let changed=0;for(const r of materialRecords)if(r.recommended!==materialMode(r.mat)){setMaterialMode(r,r.recommended);changed++}renderValidation();status(changed+' material(s) corrected. Preview the animation again; export includes these changes.')}
+$('restore-materials').onclick=()=>{if(busy||!model)return;for(const r of materialRecords)setMaterialMode(r,'original');renderValidation();status('Original materials restored.')}
+$('check-pose').onclick=()=>{
+ if(busy||!model)return
+ if(currentAction){currentAction.paused=true;playLabel()}
+ model.updateMatrixWorld(true);for(const m of meshes)m.skeleton.update()
+ const result=validatePose(validationRecords),root=$('pose-review');root.replaceChildren()
+ const heading=document.createElement('p');heading.textContent='Pose at '+(currentAction?.time??0).toFixed(2)+'s · '+(currentClip?.name||'Rest');root.append(heading)
+ for(const r of result){if(!r.seams&&!r.eligible&&!r.sampled)continue;const row=document.createElement('p');row.textContent=r.name+': '+r.splits+'/'+r.seams+' seam splits · '+r.stretched+'/'+r.eligible+' distorted edges'+(r.sampled?' · '+r.overlap+'/'+r.sampled+' near-body overlap candidates':'');root.append(row)}
+ const note=document.createElement('small');note.textContent='Overlap candidates use only nearby visible body triangles, not a complete collision test. Removed body faces and deep penetration may be missed. Edge distortion is a review flag, not necessarily an error.';root.append(note)
 }
 function uniqueName(name, id) {
   const safe=name.trim().replace(/\s+/g,'_')||'Animation'
