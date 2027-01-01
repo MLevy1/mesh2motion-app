@@ -1,3 +1,4 @@
+import {STRESS_POSES,stressClips} from './stress-poses.mjs'
 import {prepareCloth,clothPoseCorrections} from './cloth-correction.js'
 import {collectMaterials,setMaterialMode,materialMode,captureValidation,validatePose} from './validation.js'
 import './style.css'
@@ -158,7 +159,7 @@ async function loadCharacter(load, name) {
     helper=new THREE.SkeletonHelper(model);helper.visible=$('bones').getAttribute('aria-pressed')==='true';scene.add(helper)
     service.set_target_armature(model);service.set_root_correction_x_degrees(0)
     cache.clear(); selected.clear()
-    existing=gltf.animations.map((clip,i)=>({id:'original-'+i,name:clip.name||'Original '+(i+1),duration:clip.duration,tags:['Existing GLB'],loop:true,root_motion:false,original:clip}))
+    existing=gltf.animations.map((clip,i)=>({id:'original-'+i,name:clip.name||'Original '+(i+1),duration:clip.duration,tags:/^Native[ _]Stress/i.test(clip.name)?['Existing GLB','Anatomical stress tests']:['Existing GLB'],loop:true,root_motion:false,original:clip}))
     for(const entry of existing) selected.set(entry.id,{entry,name:uniqueName(entry.name)})
     autoMap();frame();$('empty-view').hidden=true
     renderPackage();renderLibrary()
@@ -317,6 +318,15 @@ function renderLibrary() {
     row.append(preview,add);$('library').append(row)
   }
 }
+function stressRaw(entry){
+ const test=stressClips(THREE,source,sourceBones,false).find(c=>c.id===entry.stress);
+ const tracks=[],times=[0,.6,1.6,2.2];
+ for(const t of test.tracks){
+  if(t.q.some((v,i)=>Math.abs(v-t.restQ[i])>1e-6))tracks.push(new THREE.QuaternionKeyframeTrack(t.name+'.quaternion',times,[...t.restQ,...t.q,...t.q,...t.restQ]));
+  if(t.p.some((v,i)=>Math.abs(v-t.restP[i])>1e-6))tracks.push(new THREE.VectorKeyframeTrack(t.name+'.position',times,[...t.restP,...t.p,...t.p,...t.restP]));
+ }
+ return new THREE.AnimationClip(entry.name,2.2,tracks);
+}
 async function getClip(entry) {
   if(cache.has(entry.id))return cache.get(entry.id)
   let clip
@@ -324,6 +334,7 @@ async function getClip(entry) {
   else {
     if(!mapping.size)throw Error('No bones mapped. Review the bone mapping.')
     let raw=rawCache.get(entry.id)
+    if(!raw&&entry.stress){raw=stressRaw(entry);rawCache.set(entry.id,raw)}
     if(!raw){const gltf=await loader.loadAsync(asset(entry.file));raw=gltf.animations.find(a=>a.name===entry.name)||gltf.animations[0];if(!raw)throw Error('Animation file has no clips: '+entry.name);rawCache.set(entry.id,raw)}
     const sourceClip=raw.clone()
     AnimationUtility.clean_track_data([sourceClip],'pelvis')
@@ -360,6 +371,18 @@ function setLoop(){
   if(!currentAction)return
   currentAction.setLoop($('loop').checked?THREE.LoopRepeat:THREE.LoopOnce,$('loop').checked?Infinity:1)
 }
+for(const p of STRESS_POSES)$('stress-pose').add(new Option(p.label,p.id))
+const canonical=s=>(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+async function stressPreview(native){
+ if(busy||!model){status('Load a rigged GLB first.',true);return}
+ const p=STRESS_POSES.find(p=>p.id===$('stress-pose').value);
+ const entry=native?existing.find(e=>canonical(e.name)===canonical('Native Stress '+p.label)):library.find(e=>e.stress===p.id);
+ if(!entry){status('No matching native pose. Export a benchmark GLB from Character Studio → Stress tests.',true);return}
+ await previewClip(entry);
+ if(activeId===entry.id&&currentAction){seekPaused(1.1);status(entry.name+' · held at 1.10s. Use Check current pose to inspect.')}
+}
+$('stress-native').onclick=()=>stressPreview(true)
+$('stress-retarget').onclick=()=>stressPreview(false)
 $('play').onclick=()=>{if(!currentAction)return;if(currentAction.isRunning()){currentAction.paused=true}else{if(currentAction.time>=currentClip.duration-.001){currentAction.reset();setLoop()}currentAction.paused=false;currentAction.play()}playLabel()}
 $('seek').oninput=()=>{if(!currentAction)return;currentAction.enabled=true;currentAction.paused=true;currentAction.time=Number($('seek').value);mixer.update(0);playLabel()}
 $('loop').onchange=setLoop
@@ -398,7 +421,7 @@ $('export').onclick=async()=>{
 const ready=(async()=>{
   const response=await fetch(asset('manifest.json'));if(!response.ok)throw Error('Animation catalog could not load.')
   manifest=(await response.json()).rigs.human
-  library=manifest.animations.map((a,i)=>({...a,id:'library-'+i}))
+  library=manifest.animations.map((a,i)=>({...a,id:'library-'+i})).concat(STRESS_POSES.map(p=>({id:'stress-'+p.id,name:'Retarget Stress · '+p.label,tags:['Anatomical stress tests'],duration:2.2,loop:false,root_motion:false,stress:p.id})))
   for(const tag of [...new Set(library.flatMap(l=>l.tags))].sort())$('category').add(new Option(tag,tag))
   $('category').add(new Option('Existing GLB','Existing GLB'))
   source=(await loader.loadAsync(asset(manifest.skeleton.file))).scene
