@@ -1,3 +1,4 @@
+import {prepareCloth,clothPoseCorrections} from './cloth-correction.js'
 import {collectMaterials,setMaterialMode,materialMode,captureValidation,validatePose} from './validation.js'
 import './style.css'
 import { mapMakeHuman, retargetMakeHuman } from './makehuman-retarget.js'
@@ -45,12 +46,14 @@ let makeHumanRig=false, reference, manifest, source, sourceBones = [], model, ta
 let mixer, currentAction, currentClip, activeId, helper, snapshots = [], existing = []
 let previewLoading=false, queuedPreview=null
 let materialRecords=[],validationRecords=[]
+let clothPrepared=null, clothBakes=new Map(), clothOriginals=new Map()
 let library = [], selected = new Map(), cache = new Map(), rawCache = new Map(), busy = false, modelName = '', last = performance.now()
 function status(message, error = false) { $('status').textContent = message; $('status').dataset.error = String(error) }
 function setBusy(value) {
   busy = value
   for (const id of ['file','demo','mixamo-demo','reset-map']) $(id).disabled = value
   $('export').disabled = value || !model || !selected.size
+  syncClothUI()
 }
 function playLabel() { $('play').textContent = currentAction && !currentAction.paused && currentAction.isRunning() ? 'Pause' : 'Play' }
 renderer.setAnimationLoop(now => {
@@ -86,10 +89,11 @@ function resetPose() {
   for(const a of snapshots) {a.o.position.copy(a.p); a.o.quaternion.copy(a.q); a.o.scale.copy(a.s); if(a.morph) a.o.morphTargetInfluences.splice(0,a.morph.length,...a.morph)}
   model?.updateMatrixWorld(true)
   currentAction = currentClip = undefined; activeId = undefined
-  $('play').disabled = $('seek').disabled = true; $('seek').value = '0'; $('time').textContent = '0.00 / 0.00s'; $('preview-label').textContent = 'Rest pose'; playLabel(); syncPreviewSelection()
+  $('play').disabled = $('seek').disabled = true; $('seek').value = '0'; $('time').textContent = '0.00 / 0.00s'; $('preview-label').textContent = 'Rest pose'; playLabel(); syncPreviewSelection();syncClothUI()
 }
 function updateMapping() {
   resetPose()
+  if(clothBakes.size)clearClothBakes()
   service.set_bone_mappings(mapping)
   const boneRest = targetBones.map(b=>{const a=snapshots.find(s=>s.o===b);return {position:a.p,quaternion:a.q,scale:a.s}})
   reference = mapping.size ? createReference(source,meshes[0].skeleton,boneRest,mapping,makeHumanRig) : null
@@ -148,6 +152,7 @@ async function loadCharacter(load, name) {
     model.updateMatrixWorld(true)
     RetargetUtils.reset_skinned_mesh_to_rest_pose(model)
     captureRest()
+    clothPrepared=prepareCloth(meshes);clothBakes=new Map();clothOriginals=new Map();renderClothGarments()
     materialRecords=collectMaterials(meshes);validationRecords=captureValidation(meshes);renderValidation();$('pose-review').textContent=''
     scene.add(model)
     helper=new THREE.SkeletonHelper(model);helper.visible=$('bones').getAttribute('aria-pressed')==='true';scene.add(helper)
@@ -160,6 +165,78 @@ async function loadCharacter(load, name) {
     status('Character ready. Tap a clip name to play it, or + to add it to the GLB. Adding any clip also starts its preview.')
   }catch(e){console.error(e);status(e.message||String(e),true)}
   finally{setBusy(false)}
+}
+function clothKey(id,mesh){return id+'|'+mesh.uuid}
+function chosenGarment(){return clothPrepared?.garments.find(r=>r.mesh.uuid===$('cloth-garment').value)}
+function currentEntry(){return [...existing,...library].find(e=>e.id===activeId)}
+function renderClothGarments(){
+ const sel=$('cloth-garment');sel.replaceChildren()
+ for(const r of clothPrepared?.garments||[]){const m=r.mesh;if(!m.morphTargetInfluences?.length)sel.add(new Option(m.name,m.uuid))}
+ syncClothUI()
+}
+function syncClothUI(){
+ const r=chosenGarment(),valid=!!r&&!!activeId&&!!currentClip,has=valid&&clothBakes.has(clothKey(activeId,r.mesh))
+ $('cloth-bake').disabled=busy||!valid;$('cloth-undo').disabled=busy||!has;$('cloth-garment').disabled=busy||!$('cloth-garment').options.length
+ $('cloth-bake').textContent=has?'Recalculate correction':'Correct this clip'
+ $('cloth-status').textContent=has?'Correction baked into this clip. Export includes the corrective shapes.':!clothPrepared?.garments.length?'No supported body / garments detected.':!valid?'Preview an animation, then choose the garment to correct.':'Fits the selected garment across sampled poses. Original bones and textures stay intact.'
+}
+function rebuildClothMesh(mesh){
+ const records=[...clothBakes.values()].filter(r=>r.mesh===mesh),original=clothOriginals.get(mesh)
+ if(!original)return
+ if(mesh.geometry!==original)mesh.geometry.dispose()
+ if(!records.length){mesh.geometry=original;mesh.morphTargetInfluences=undefined;mesh.morphTargetDictionary=undefined;clothOriginals.delete(mesh)}
+ else{
+  // A new geometry invalidates the renderer's morph texture even when counts match.
+  mesh.geometry=original.clone();mesh.geometry.morphTargetsRelative=true
+  const shapes=[];for(const r of records){r.offset=shapes.length;for(const delta of r.deltas){const attr=new THREE.Float32BufferAttribute(delta,3);attr.name='Cloth_'+shapes.length;shapes.push(attr)}}
+  mesh.geometry.morphAttributes.position=shapes;mesh.updateMorphTargets()
+ }
+ const snap=snapshots.find(s=>s.o===mesh);if(snap)snap.morph=mesh.morphTargetInfluences?.slice()
+}
+function clearClothBakes(){const affected=[...clothOriginals.keys()];clothBakes.clear();for(const mesh of affected)rebuildClothMesh(mesh);syncClothUI()}
+function withClothCorrections(clip,entry){
+ const records=[...clothBakes.values()].filter(r=>r.id===entry.id)
+ if(!records.length)return clip
+ const out=clip.clone()
+ for(const r of records){
+  const n=r.mesh.morphTargetInfluences.length,values=new Float32Array(n*r.times.length)
+  for(let i=0;i<r.times.length;i++)values[i*n+r.offset+i]=1
+  out.tracks.push(new THREE.NumberKeyframeTrack(r.mesh.uuid+'.morphTargetInfluences',r.times,values))
+ }
+ return out
+}
+function seekPaused(t){if(!currentAction)return;currentAction.paused=true;currentAction.time=Math.min(t,currentClip.duration);mixer.update(0);playLabel()}
+$('cloth-garment').onchange=syncClothUI
+$('cloth-bake').onclick=async()=>{
+ const choice=chosenGarment(),entry=currentEntry();if(busy||!choice||!entry)return
+ const t=currentAction.time,mesh=choice.mesh,key=clothKey(entry.id,mesh),old=clothBakes.get(key),otherCount=[...clothBakes.values()].filter(r=>r.mesh===mesh&&r!==old).reduce((a,r)=>a+r.times.length,0)
+ setBusy(true);let sampling
+ try{
+  const clip=await getClip(entry)
+  // Cap shapes per mesh for mobile GPU memory. Include the exact inspected pose.
+  const count=Math.max(2,Math.min(40,Math.ceil(clip.duration*10)+1)),times=Array.from(new Set([...Array.from({length:count},(_,i)=>Math.fround(clip.duration*i/(count-1))),Math.fround(t)])).sort((a,b)=>a-b)
+  if(otherCount+times.length>96)throw Error('This garment has reached the 96-shape limit. Undo another correction or use a shorter clip.')
+  if(clip.tracks.some(track=>{const b=THREE.PropertyBinding.parseTrackName(track.name);return b.propertyName==='morphTargetInfluences'&&THREE.PropertyBinding.findNode(model,b.nodeName)===mesh}))throw Error('This clip already animates morph targets on this garment.')
+  resetPose();sampling=new THREE.AnimationMixer(model);const action=sampling.clipAction(clip);action.setLoop(THREE.LoopOnce,1);action.clampWhenFinished=true;action.play();action.paused=true
+  const prepared={...clothPrepared,garments:[choice]},deltas=[];let max=0
+  for(let i=0;i<times.length;i++){
+   status('Correcting '+mesh.name+' · pose '+(i+1)+'/'+times.length);await new Promise(r=>setTimeout(r,0))
+   action.time=times[i];sampling.update(0);model.updateMatrixWorld(true);for(const m of meshes)m.skeleton.update()
+   const result=clothPoseCorrections(prepared)[0];if(!result.delta.every(Number.isFinite))throw Error('Nonfinite clothing correction')
+   deltas.push(result.delta);max=Math.max(max,result.max)
+  }
+  sampling.stopAllAction();sampling.uncacheRoot(model);sampling=null;resetPose()
+  if(!clothOriginals.has(mesh))clothOriginals.set(mesh,mesh.geometry)
+  clothBakes.set(key,{id:entry.id,mesh,times,deltas});rebuildClothMesh(mesh)
+  playClip(withClothCorrections(clip,entry),entry);seekPaused(t)
+  status('Corrected '+mesh.name+' across '+times.length+' poses · '+entry.name+'. Scrub to compare; export preserves the correction.')
+ }catch(e){console.error(e);if(sampling){sampling.stopAllAction();sampling.uncacheRoot(model)}resetPose();try{playClip(withClothCorrections(await getClip(entry),entry),entry);seekPaused(t)}catch{}status(e.message||String(e),true)}
+ finally{setBusy(false)}
+}
+$('cloth-undo').onclick=async()=>{
+ const r=chosenGarment(),entry=currentEntry();if(busy||!r||!entry)return
+ const t=currentAction.time;resetPose();clothBakes.delete(clothKey(entry.id,r.mesh));rebuildClothMesh(r.mesh)
+ playClip(withClothCorrections(await getClip(entry),entry),entry);seekPaused(t);status('Clothing correction removed from '+entry.name)
 }
 function renderValidation(){
  const root=$('material-review');root.replaceChildren()
@@ -263,7 +340,7 @@ function playClip(clip,entry) {
   currentAction.setLoop(entry.loop?THREE.LoopRepeat:THREE.LoopOnce,entry.loop?Infinity:1)
   currentAction.clampWhenFinished=true;currentAction.play();activeId=entry.id
   $('preview-label').textContent=entry.name;$('play').disabled=$('seek').disabled=false;$('seek').max=clip.duration;$('seek').value=0
-  mixer.update(0);playLabel();renderLibrary();syncPreviewSelection()
+  mixer.update(0);playLabel();renderLibrary();syncPreviewSelection();syncClothUI()
 }
 async function previewClip(entry) {
   if(!model){status('Load a rigged character first.',true);return}
@@ -271,7 +348,7 @@ async function previewClip(entry) {
   if(busy)return
   previewLoading=true;setBusy(true);status('Preparing '+entry.name+'…')
   await new Promise(r=>setTimeout(r,0))
-  try{const clip=await getClip(entry);if(!queuedPreview){playClip(clip,entry);status(entry.name+' · '+clip.tracks.length+' animated tracks.')}}
+  try{const clip=await getClip(entry);if(!queuedPreview){playClip(withClothCorrections(clip,entry),entry);status(entry.name+' · '+currentClip.tracks.length+' animated tracks.')}}
   catch(e){console.error(e);status(e.message||String(e),true);syncPreviewSelection()}
   finally{
     previewLoading=false;setBusy(false)
@@ -303,7 +380,7 @@ $('export').onclick=async()=>{
     for(const p of selected.values()){
       status('Preparing animation '+(++i)+' of '+selected.size+' · '+p.entry.name)
       await new Promise(r=>setTimeout(r,0))
-      const clip=(await getClip(p.entry)).clone();clip.name=p.name;clips.push(clip)
+      const clip=withClothCorrections(await getClip(p.entry),p.entry).clone();clip.name=p.name;clips.push(clip)
     }
     resetPose();status('Packing geometry, textures, skeleton and '+clips.length+' animations…')
     await new Promise(r=>setTimeout(r,0))

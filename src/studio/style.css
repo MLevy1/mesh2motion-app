@@ -5,3 +5,5 @@
 .package-item{grid-template-columns:auto minmax(0,1fr) auto}.package-play[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}.package-preview-row{display:flex;align-items:center;gap:9px;padding:7px 8px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-size:12px;color:var(--muted)}.package-preview-row[hidden]{display:none}.package-preview-row select{flex:1;min-width:0;width:100%;padding:7px 9px}
 
 #validation-panel button{margin:5px 3px 5px 0;font-size:12px}#material-review{max-height:300px;overflow:auto}#pose-review{font-size:11px;line-height:1.5;overflow-wrap:anywhere}#pose-review p{margin:7px 0}#pose-review small{color:var(--muted)}
+
+.cloth-panel{margin:0;padding:8px 11px;background:var(--panel);border:1px solid var(--line);border-radius:10px}.cloth-panel summary{font-size:13px;color:var(--accent)}.cloth-actions{display:flex;gap:6px;flex-wrap:wrap}.cloth-panel p{margin:8px 0 2px}.cloth-panel .map-row{margin-bottom:7px}

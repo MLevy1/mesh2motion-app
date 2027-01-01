@@ -1,4 +1,4 @@
-# Animation Studio v0.01.4
+# Animation Studio v0.01.5
 
 A separate, static, browser-based humanoid animation workbench using the Mesh2Motion
 retargeting engine, bone mapper, GLB cleanup services and animation assets. The original
@@ -44,3 +44,16 @@ configuration and app are unchanged.
 
 Mesh2Motion source is MIT licensed; its core rigs and animations are CC0, subject
 to individual asset attributions. Three.js is MIT licensed.
+
+## v0.01.5 — corrective clothing animation
+Preview a clip, open **Correct clothing in this animation**, choose the garment,
+and run **Correct this clip**. The solver samples the uncorrected clip (including
+the current inspection time), projects nearby garment vertices and triangle
+centroids out of visible body surfaces, and converts the bounded displacements
+to pre-skinning morph targets. Standard glTF weight channels bake the result
+into the chosen animation. The original bone animation is unchanged.
+Undo affects only the selected garment and clip. Existing morph-target garments
+are not edited, and a 96-target per-garment limit bounds mobile memory use.
+This is an approximate local contact solver, not full cloth simulation:
+open body masks, deep intersections, folded normals, and intermediate poses
+can still produce artifacts. Review each corrected clip before export.
